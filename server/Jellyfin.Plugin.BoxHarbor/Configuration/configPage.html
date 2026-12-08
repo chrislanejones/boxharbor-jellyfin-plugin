@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>BoxHarbor</title>
+</head>
+<body>
+<div id="BoxHarborConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <style>
+        /* BoxHarbor's harbor-at-night palette (src/app/globals.css), scoped to this page. */
+        #BoxHarborConfigPage .bh {
+            --abyss: #0b1220; --hull: #121d30; --hull-2: #1a2740; --line: #223146;
+            --foam: #e9eff6; --fog: #93a5ba; --faint: #5f7189;
+            --brass: #e8a33d; --starboard: #35c285; --port: #e06a5a;
+            background: var(--abyss); color: var(--foam);
+            border: 1px solid var(--line); border-radius: 0.5rem; padding: 1.5em; max-width: 54em;
+        }
+        #BoxHarborConfigPage .bh h2 { margin: 0; font-size: 1.6em; letter-spacing: 0.02em; }
+        #BoxHarborConfigPage .bh .eyebrow { color: var(--brass); font-size: 0.75em; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+        #BoxHarborConfigPage .bh .lede, #BoxHarborConfigPage .bh .fieldDescription { color: var(--fog); }
+        #BoxHarborConfigPage .bh section { background: var(--hull); border: 1px solid var(--line); border-radius: 0.5rem; padding: 1em 1.2em; margin-top: 1.2em; }
+        #BoxHarborConfigPage .bh h3 { margin: 0 0 0.6em; font-size: 0.75em; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
+        #BoxHarborConfigPage .bh input[type=text], #BoxHarborConfigPage .bh input[type=number], #BoxHarborConfigPage .bh input[type=password] {
+            background: var(--abyss); color: var(--foam); border: 1px solid var(--line); border-radius: 0.4rem;
+        }
+        #BoxHarborConfigPage .bh input:focus-visible, #BoxHarborConfigPage .bh button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+        #BoxHarborConfigPage .bh .tags { display: flex; flex-wrap: wrap; gap: 0.5em; padding: 0.5em; border: 1px solid var(--line); border-radius: 0.5rem; background: rgba(11, 18, 32, 0.4); }
+        #BoxHarborConfigPage .bh .tag {
+            display: inline-flex; align-items: center; gap: 0.3em; height: 1.9em; padding: 0 0.8em; border-radius: 999px;
+            border: 1px solid var(--line); background: var(--hull-2); color: var(--fog); font: inherit; font-size: 0.85em; cursor: pointer;
+        }
+        #BoxHarborConfigPage .bh .tag[aria-pressed=true] { border-color: var(--brass); background: rgba(232, 163, 61, 0.15); color: var(--brass); }
+        #BoxHarborConfigPage .bh .tag[aria-pressed=true]::before { content: "\00d7"; }
+        #BoxHarborConfigPage .bh .quick { margin: 0.6em 0 0; display: flex; gap: 0.5em; flex-wrap: wrap; }
+        #BoxHarborConfigPage .bh .chip { border: 1px solid var(--line); background: var(--hull-2); color: var(--foam); border-radius: 0.4rem; padding: 0.35em 0.8em; font: inherit; font-size: 0.85em; cursor: pointer; }
+        #BoxHarborConfigPage .bh .button-submit { background: var(--brass); color: var(--abyss); }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="BoxHarborConfigForm" class="bh">
+                <div class="eyebrow">BoxHarbor for Jellyfin</div>
+                <h2>Panels on the Roku app</h2>
+                <p class="lede">BoxHarbor panels show as rows on the Jellyfin Roku app's home screen. For now that's On the Horizon: the week's trending films and series from TMDb, with the same rules BoxHarbor uses.</p>
+
+                <section>
+                    <h3>On the Horizon</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="HorizonEnabled" name="HorizonEnabled" type="checkbox" is="emby-checkbox" />
+                            <span>Show On the Horizon</span>
+                        </label>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TmdbToken">TMDb key</label>
+                        <input id="TmdbToken" name="TmdbToken" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">The same key BoxHarbor uses: a v4 read token or a v3 API key, free at themoviedb.org.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="HideInTheatres" name="HideInTheatres" type="checkbox" is="emby-checkbox" />
+                            <span>Leave out films still in cinemas</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">BoxHarbor's Streaming view: a film still in cinemas only has CAM copies.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Region">Cinema region</label>
+                        <input id="Region" name="Region" type="text" is="emby-input" maxlength="2" />
+                        <div class="fieldDescription">Two letters, such as US or GB.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RowLength">Titles in the row</label>
+                        <input id="RowLength" name="RowLength" type="number" is="emby-input" min="1" max="120" />
+                    </div>
+                </section>
+
+                <section>
+                    <h3>Hidden genres</h3>
+                    <p class="fieldDescription">Tap a tag to hide it, again to show it. Overseas tags go by the title's original language. Saved with the button below.</p>
+                    <div class="quick">
+                        <button type="button" class="chip" id="HideAsian">Hide Asian titles</button>
+                        <button type="button" class="chip" id="ShowAll">Show everything</button>
+                    </div>
+                    <h3 style="margin-top:1em">Overseas</h3>
+                    <div class="tags" id="OverseasTags" role="group" aria-label="Overseas tags to hide"></div>
+                    <h3 style="margin-top:1em">Genres</h3>
+                    <div class="tags" id="GenreTags" role="group" aria-label="Genres to hide"></div>
+                </section>
+
+                <section>
+                    <h3>Devices</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="RokuOnly" name="RokuOnly" type="checkbox" is="emby-checkbox" />
+                            <span>Roku only</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Serve panels only to the Jellyfin Roku app. Other apps don't draw them yet.</div>
+                    </div>
+                </section>
+
+                <div style="margin-top:1.5em">
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '411facd0-54e8-424b-b10b-64cff7d776f7';
+            var page = document.querySelector('#BoxHarborConfigPage');
+            var form = document.querySelector('#BoxHarborConfigForm');
+
+            // Same ids as BoxHarbor's src/lib/genres.ts.
+            var OVERSEAS = [
+                [-1, 'Anime'], [-2, 'Korean'], [-3, 'Japanese'], [-4, 'Chinese'], [-5, 'Indian'], [-6, 'Thai'],
+                [-7, 'Turkish'], [-8, 'Spanish-language'], [-9, 'French'], [-10, 'German'], [-11, 'Nordic']
+            ];
+            var GENRES = [
+                [28, 'Action'], [10759, 'Action & Adventure'], [12, 'Adventure'], [16, 'Animation'], [35, 'Comedy'],
+                [80, 'Crime'], [99, 'Documentary'], [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'],
+                [27, 'Horror'], [10762, 'Kids'], [10402, 'Music'], [9648, 'Mystery'], [10764, 'Reality'],
+                [10749, 'Romance'], [878, 'Sci-Fi'], [10765, 'Sci-Fi & Fantasy'], [53, 'Thriller'], [10752, 'War'],
+                [10768, 'War & Politics'], [37, 'Western']
+            ];
+            var ASIAN = [-1, -2, -3, -4, -5, -6];
+            var hidden = [];
+
+            function drawTags() {
+                [['#OverseasTags', OVERSEAS], ['#GenreTags', GENRES]].forEach(function (group) {
+                    var box = form.querySelector(group[0]);
+                    box.innerHTML = '';
+                    group[1].forEach(function (tag) {
+                        var b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'tag';
+                        b.textContent = tag[1];
+                        b.setAttribute('aria-pressed', hidden.indexOf(tag[0]) >= 0 ? 'true' : 'false');
+                        b.addEventListener('click', function () {
+                            var at = hidden.indexOf(tag[0]);
+                            if (at >= 0) { hidden.splice(at, 1); } else { hidden.push(tag[0]); }
+                            drawTags();
+                        });
+                        box.appendChild(b);
+                    });
+                });
+            }
+
+            form.querySelector('#HideAsian').addEventListener('click', function () {
+                ASIAN.forEach(function (id) { if (hidden.indexOf(id) < 0) { hidden.push(id); } });
+                drawTags();
+            });
+            form.querySelector('#ShowAll').addEventListener('click', function () {
+                hidden = [];
+                drawTags();
+            });
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    form.querySelector('#HorizonEnabled').checked = config.HorizonEnabled;
+                    form.querySelector('#TmdbToken').value = config.TmdbToken || '';
+                    form.querySelector('#HideInTheatres').checked = config.HideInTheatres;
+                    form.querySelector('#Region').value = config.Region || 'US';
+                    form.querySelector('#RowLength').value = config.RowLength || 40;
+                    form.querySelector('#RokuOnly').checked = config.RokuOnly;
+                    hidden = (config.HiddenTags || []).slice();
+                    drawTags();
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.HorizonEnabled = form.querySelector('#HorizonEnabled').checked;
+                    config.TmdbToken = form.querySelector('#TmdbToken').value.trim();
+                    config.HideInTheatres = form.querySelector('#HideInTheatres').checked;
+                    config.Region = (form.querySelector('#Region').value.trim() || 'US').toUpperCase();
+                    config.RowLength = parseInt(form.querySelector('#RowLength').value, 10) || 40;
+                    config.RokuOnly = form.querySelector('#RokuOnly').checked;
+                    config.HiddenTags = hidden.slice();
+                    ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Builds and tests the server plugin, builds the Roku app, and keeps both as
+# downloadable artifacts on each run.
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test server --configuration Release
+      - run: dotnet publish server/Jellyfin.Plugin.BoxHarbor --configuration Release --output dist/plugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boxharbor-jellyfin-plugin
+          path: dist/plugin/Jellyfin.Plugin.BoxHarbor.dll
+
+  roku:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: roku/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-boxharbor-roku
+          path: roku/dist/jellyfin-boxharbor.zip

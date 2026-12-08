@@ -1,0 +1,80 @@
+' BoxHarbor for Jellyfin: loads the panels the BoxHarbor server plugin
+' offers (GET /BoxHarbor/Panels) and each panel's titles. A server without
+' the plugin answers 404 and the home screen simply gets no extra rows.
+'
+' A title already in one of the user's libraries comes back as the real
+' Jellyfin item, so selecting it opens its normal details screen. Anything
+' else is a "BoxHarborTitle" HomeData node: poster, name, year, synopsis.
+import "pkg:/source/api/baserequest.bs"
+import "pkg:/source/utils/misc.bs"
+
+sub init()
+    m.top.functionName = "loadPanels"
+end sub
+
+sub loadPanels()
+    rows = []
+
+    panels = getJson(APIRequest("BoxHarbor/Panels"))
+    if type(panels) <> "roArray"
+        m.top.panels = rows
+        return
+    end if
+
+    for each panel in panels
+        if isValid(panel) and isValidAndNotEmpty(panel.ItemsPath)
+            rows.push({
+                title: panel.Title,
+                items: loadItems(panel.ItemsPath)
+            })
+        end if
+    end for
+
+    m.top.panels = rows
+end sub
+
+function loadItems(path as string) as object
+    nodes = []
+    items = getJson(APIRequest(path))
+    if type(items) <> "roArray" then return nodes
+
+    for each item in items
+        node = invalid
+        if isValidAndNotEmpty(item.LibraryItemId)
+            node = libraryNode(item.LibraryItemId)
+        end if
+        if not isValid(node) then node = horizonNode(item)
+        nodes.push(node)
+    end for
+
+    return nodes
+end function
+
+' The Jellyfin item itself, as the other home rows build theirs.
+function libraryNode(itemId as string) as dynamic
+    data = getJson(APIRequest("Items/" + itemId, { "userId": m.global.session.user.id }))
+    if not isValidAndNotEmpty(data) then return invalid
+
+    node = CreateObject("roSGNode", "HomeData")
+    node.json = data
+    return node
+end function
+
+' A title that isn't on this server yet.
+function horizonNode(item as object) as object
+    node = CreateObject("roSGNode", "HomeData")
+    node.json = {
+        "Id": "boxharbor-" + item.Id,
+        "Name": item.Title,
+        "Type": "BoxHarborTitle",
+        "BoxHarborKind": item.Kind,
+        "BoxHarborYear": item.Year,
+        "Overview": item.Overview
+    }
+    ' After json: setData would otherwise reset the image fields.
+    if isValidAndNotEmpty(item.PosterUrl)
+        node.posterURL = item.PosterUrl
+        node.thumbnailURL = item.PosterUrl
+    end if
+    return node
+end function

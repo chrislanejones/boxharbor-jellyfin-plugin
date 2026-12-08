@@ -1,0 +1,9 @@
+# .NET
+server/**/bin/
+server/**/obj/
+*.user
+
+# Roku build
+roku/.work/
+roku/dist/
+node_modules/
