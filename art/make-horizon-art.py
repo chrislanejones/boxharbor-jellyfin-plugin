@@ -1,5 +1,6 @@
 # Draws server/Jellyfin.Plugin.BoxHarbor/Horizon/horizon.png, the On the Horizon
-# channel picture: python3 art/make-horizon-art.py <out.png>
+# channel picture: python3 art/make-horizon-art.py <out.png> [subtitle]
+# (the folders use "Streaming movies" and "Streaming TV")
 # Needs Pillow and Barlow Condensed SemiBold and Medium (google/fonts, OFL)
 # in /tmp/jffont/.
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -41,6 +42,6 @@ ty=int(H*S*0.53)
 tw=centered("ON THE HORIZON",big,ty,foam,track=int(9*S))
 ry=ty+int(150*S)
 d.line([(cx-tw*0.36,ry),(cx+tw*0.36,ry)],fill=brass,width=int(3*S))
-centered("What's streaming",small,ry+int(26*S),fog,track=int(1*S))
+centered(sys.argv[2] if len(sys.argv) > 2 else "What's streaming",small,ry+int(26*S),fog,track=int(1*S))
 out=img.resize((W,H),Image.LANCZOS)
 out.save(sys.argv[1],"PNG",optimize=True)

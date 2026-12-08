@@ -46,7 +46,10 @@ public sealed class HorizonChannel : IChannel
 
     /// <inheritdoc />
     // Changes every hour, so Jellyfin asks for the list again at most hourly.
-    public string DataVersion => DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+    // The leading number goes up when the channel's shape changes (2: the
+    // Movies and TV Shows folders; 3: their own pictures), so a new build
+    // drops the cached list.
+    public string DataVersion => "3-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
     public string HomePageUrl => "https://github.com/chrislanejones/boxharbor-jellyfin-plugin";
@@ -67,11 +70,88 @@ public sealed class HorizonChannel : IChannel
         => (Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration()).HorizonEnabled;
 
     /// <inheritdoc />
+    // The channel opens on two folders, so Movies and TV Shows are one click
+    // apart in every Jellyfin app; each folder holds that kind's titles.
     public async Task<ChannelItemResult> GetChannelItems(InternalChannelItemQuery query, CancellationToken cancellationToken)
     {
         var titles = await _horizon.GetItemsAsync(query.UserId, cancellationToken).ConfigureAwait(false);
-        var items = titles.Select(ToChannelItem).ToList();
+        var kind = query.FolderId switch
+        {
+            MoviesFolder => "movie",
+            ShowsFolder => "tv",
+            _ => null,
+        };
+        var items = kind is null
+            ? Folders(titles)
+            : titles.Where(t => t.Kind == kind).Select(ToChannelItem).ToList();
         return new ChannelItemResult { Items = items, TotalRecordCount = items.Count };
+    }
+
+    // New ids when a folder's picture changes: Jellyfin keeps a folder's first
+    // picture and never asks again.
+    private const string MoviesFolder = "horizon-movies-2";
+    private const string ShowsFolder = "horizon-tv-2";
+
+    /// <summary>Movies and TV Shows, each with its own On the Horizon picture.</summary>
+    private static List<ChannelItemInfo> Folders(IReadOnlyList<PanelItem> titles)
+    {
+        ChannelItemInfo Folder(string id, string name, string kind, string art) => new()
+        {
+            Id = id,
+            Name = name,
+            Type = ChannelItemType.Folder,
+            FolderType = ChannelFolderType.Container,
+            ImageUrl = ArtFile(art) ?? titles.FirstOrDefault(t => t.Kind == kind)?.PosterUrl,
+            Overview = $"{titles.Count(t => t.Kind == kind).ToString(CultureInfo.InvariantCulture)} trending this week.",
+            DateModified = DateTime.UtcNow,
+        };
+
+        return new List<ChannelItemInfo>
+        {
+            Folder(MoviesFolder, "Movies", "movie", "horizon-movies.png"),
+            Folder(ShowsFolder, "TV Shows", "tv", "horizon-tv.png"),
+        };
+    }
+
+    /// <summary>
+    /// A folder picture, written from the plugin into its own data folder:
+    /// Jellyfin takes a channel folder's picture as a link or a file path, and
+    /// the file keeps it working with no network. Null if it can't be written.
+    /// </summary>
+    private static string? ArtFile(string name)
+    {
+        var dir = Plugin.Instance?.DataFolderPath;
+        if (string.IsNullOrEmpty(dir))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(dir, name);
+        try
+        {
+            using var art = typeof(HorizonChannel).Assembly.GetManifestResourceStream($"Jellyfin.Plugin.BoxHarbor.Horizon.{name}");
+            if (art is null)
+            {
+                return null;
+            }
+
+            if (!File.Exists(path) || new FileInfo(path).Length != art.Length)
+            {
+                Directory.CreateDirectory(dir);
+                using var file = File.Create(path);
+                art.CopyTo(file);
+            }
+
+            return path;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <inheritdoc />

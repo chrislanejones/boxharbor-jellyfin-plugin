@@ -39,6 +39,8 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <!-- The channel's picture: art/make-horizon-art.py draws it. -->
     <EmbeddedResource Include="Horizon\horizon.png" />
+    <EmbeddedResource Include="Horizon\horizon-movies.png" />
+    <EmbeddedResource Include="Horizon\horizon-tv.png" />
   </ItemGroup>
 
 </Project>

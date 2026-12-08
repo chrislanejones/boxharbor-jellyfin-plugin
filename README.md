@@ -12,7 +12,7 @@ It shows up two ways:
 | The Roku home screen, as its own row | The BoxHarbor build of the Roku app | Sideloading (developer mode) |
 
 The channel is the easy one: install the server plugin and every Jellyfin app
-lists it. A film already in a library plays from its file; anything else is a
+lists it. It opens on two folders, Movies and TV Shows. A film already in a library plays from its file; anything else is a
 poster and a summary saying to get it from BoxHarbor. Titles are listed A to Z,
 which is how Jellyfin orders a channel.
 
