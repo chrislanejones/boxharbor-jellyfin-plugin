@@ -28,14 +28,17 @@ public sealed class HorizonChannel : IChannel
 {
     private readonly IPanel _horizon;
     private readonly ILibraryManager _libraryManager;
+    private readonly BoxHarborFilters _filters;
 
     /// <summary>Initializes a new instance of the <see cref="HorizonChannel"/> class.</summary>
     /// <param name="panels">The registered panels; On the Horizon is the one used.</param>
     /// <param name="libraryManager">Jellyfin's library, for titles already owned.</param>
-    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager)
+    /// <param name="filters">BoxHarbor's filters, whose last answer is part of the cache key.</param>
+    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters)
     {
         _horizon = panels.First(p => p.Id == "horizon");
         _libraryManager = libraryManager;
+        _filters = filters;
     }
 
     /// <inheritdoc />
@@ -49,7 +52,9 @@ public sealed class HorizonChannel : IChannel
     // The leading number goes up when the channel's shape changes (2: the
     // Movies and TV Shows folders; 3: their own pictures), so a new build
     // drops the cached list.
-    public string DataVersion => "3-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+    // The last filters BoxHarbor sent are part of it too, so hiding a genre
+    // there shows on the TV at the next refresh rather than the next hour.
+    public string DataVersion => "4-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
 
     /// <inheritdoc />
     public string HomePageUrl => "https://github.com/chrislanejones/boxharbor-jellyfin-plugin";

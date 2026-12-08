@@ -11,6 +11,13 @@ namespace Jellyfin.Plugin.BoxHarbor.Configuration;
 public class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>Gets or sets the TMDb key: a v4 read token (starts "eyJ") or a v3 API key.</summary>
+    /// <summary>
+    /// Where BoxHarbor answers, for its On the Horizon filters (Hidden genres).
+    /// On the Dell Jellyfin shares BoxHarbor's network, hence 127.0.0.1.
+    /// Empty uses only the filters below.
+    /// </summary>
+    public string BoxHarborUrl { get; set; } = "http://127.0.0.1:3000";
+
     public string TmdbToken { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the region whose cinema slate counts as "in theatres".</summary>

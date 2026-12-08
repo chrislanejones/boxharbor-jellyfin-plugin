@@ -24,16 +24,19 @@ public sealed class HorizonPanel : IPanel
     private readonly TmdbClient _tmdb;
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
+    private readonly BoxHarborFilters _filters;
 
     /// <summary>Initializes a new instance of the <see cref="HorizonPanel"/> class.</summary>
     /// <param name="tmdb">TMDb client.</param>
     /// <param name="libraryManager">Jellyfin's library.</param>
     /// <param name="userManager">Jellyfin's users.</param>
-    public HorizonPanel(TmdbClient tmdb, ILibraryManager libraryManager, IUserManager userManager)
+    /// <param name="filters">BoxHarbor's filters, with the plugin's own as the fallback.</param>
+    public HorizonPanel(TmdbClient tmdb, ILibraryManager libraryManager, IUserManager userManager, BoxHarborFilters filters)
     {
         _tmdb = tmdb;
         _libraryManager = libraryManager;
         _userManager = userManager;
+        _filters = filters;
     }
 
     /// <inheritdoc />
@@ -55,15 +58,17 @@ public sealed class HorizonPanel : IPanel
         }
 
         var token = config.TmdbToken.Trim();
+        // BoxHarbor's Hidden genres when it answers, the plugin's own otherwise.
+        var filters = await _filters.GetAsync(config, cancellationToken).ConfigureAwait(false);
         var moviesTask = _tmdb.TrendingAsync(token, "movie", cancellationToken);
         var showsTask = _tmdb.TrendingAsync(token, "tv", cancellationToken);
-        var theatresTask = config.HideInTheatres
-            ? _tmdb.NowPlayingAsync(token, string.IsNullOrWhiteSpace(config.Region) ? "US" : config.Region.Trim(), cancellationToken)
+        var theatresTask = filters.HideInTheatres
+            ? _tmdb.NowPlayingAsync(token, filters.Region, cancellationToken)
             : Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
         await Task.WhenAll(moviesTask, showsTask, theatresTask).ConfigureAwait(false);
 
         var theatres = theatresTask.Result;
-        var hidden = config.HiddenTags ?? Array.Empty<int>();
+        var hidden = filters.HiddenTags;
         var rowLength = Math.Clamp(config.RowLength, 1, 120);
 
         var titles = Select(moviesTask.Result, showsTask.Result, theatres, hidden)
