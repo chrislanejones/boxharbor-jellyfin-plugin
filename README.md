@@ -1,9 +1,20 @@
 # BoxHarbor for Jellyfin
 
-Puts BoxHarbor's panels inside Jellyfin, so the two feel like one app. For now
-it works on **Roku TVs only**, and the one panel is **On the Horizon**: what's
-trending this week, as BoxHarbor shows it, as a row on the Jellyfin home
-screen.
+Puts BoxHarbor's panels inside Jellyfin, so the two feel like one app. The one
+panel so far is **On the Horizon**: what's trending this week, as BoxHarbor
+shows it.
+
+It shows up two ways:
+
+| Where | How | Needs |
+| --- | --- | --- |
+| **Every Jellyfin app** (Roku from the store, web, phones, TVs) | A channel, **On the Horizon**, in My Media beside Movies and TV Shows | Only the server plugin |
+| The Roku home screen, as its own row | The BoxHarbor build of the Roku app | Sideloading (developer mode) |
+
+The channel is the easy one: install the server plugin and every Jellyfin app
+lists it. A film already in a library plays from its file; anything else is a
+poster and a summary saying to get it from BoxHarbor. Titles are listed A to Z,
+which is how Jellyfin orders a channel.
 
 BoxHarbor is a self-hosted media harbor: it searches indexers, downloads
 through its own qBittorrent or Transmission, and imports finished files into
@@ -23,7 +34,7 @@ it. So there are two parts:
 
 | Part | Folder | What it does |
 | --- | --- | --- |
-| Server plugin | `server/` | Serves BoxHarbor panels at `/BoxHarbor/Panels`, to the Roku app only. Adds a BoxHarbor page to the Jellyfin dashboard. |
+| Server plugin | `server/` | Adds the On the Horizon channel for every Jellyfin app. Serves BoxHarbor panels at `/BoxHarbor/Panels`, to the Roku app only. Adds a BoxHarbor page to the Jellyfin dashboard. |
 | Roku app | `roku/` | The official Jellyfin Roku app with BoxHarbor's colours and a home row for each panel. Installed by sideloading. See [roku/README.md](roku/README.md). |
 
 ## On the Horizon
