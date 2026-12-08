@@ -30,14 +30,17 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     private readonly ILibraryManager _libraryManager;
     private readonly BoxHarborFilters _filters;
     private readonly IUserManager _userManager;
+    private readonly BoxHarborReleases _releases;
 
     /// <summary>Initializes a new instance of the <see cref="HorizonChannel"/> class.</summary>
     /// <param name="panels">The registered panels; On the Horizon is the one used.</param>
     /// <param name="libraryManager">Jellyfin's library, for titles already owned.</param>
     /// <param name="filters">BoxHarbor's filters, whose last answer is part of the cache key.</param>
     /// <param name="userManager">Jellyfin's users: only admins get Get it.</param>
-    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters, IUserManager userManager)
+    /// <param name="releases">BoxHarbor's release lists, for Choose a release.</param>
+    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters, IUserManager userManager, BoxHarborReleases releases)
     {
+        _releases = releases;
         _horizon = panels.OfType<HorizonPanel>().First();
         _libraryManager = libraryManager;
         _filters = filters;
@@ -63,7 +66,7 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     // drops the cached list.
     // The last filters BoxHarbor sent are part of it too, so hiding a genre
     // there shows on the TV at the next refresh rather than the next hour.
-    public string DataVersion => "6-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
+    public string DataVersion => "7-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
 
     /// <inheritdoc />
     public string HomePageUrl => "https://github.com/chrislanejones/boxharbor-jellyfin-plugin";
@@ -94,12 +97,25 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
         var titles = await _horizon.GetChannelItemsAsync(query.UserId, perKind, cancellationToken).ConfigureAwait(false);
         var admin = IsAdmin(query.UserId);
 
-        // Inside one film's folder (admins, films not owned yet): Get it.
+        // Inside one film's folder (admins, films not owned yet): Get it, and
+        // Choose a release.
         if (admin && query.FolderId is not null && query.FolderId.StartsWith(FilmFolderPrefix, StringComparison.Ordinal))
         {
             var film = titles.FirstOrDefault(t => t.Kind == "movie" && FilmFolderPrefix + t.Id == query.FolderId);
-            var inside = film is null ? new List<ChannelItemInfo>() : new List<ChannelItemInfo> { GetItItem(film) };
+            var inside = film is null ? new List<ChannelItemInfo>() : new List<ChannelItemInfo> { GetItItem(film), ChooseFolder(film) };
             return new ChannelItemResult { Items = inside, TotalRecordCount = inside.Count };
+        }
+
+        // Choose a release: BoxHarbor searches the trackers now, as a title
+        // page does. Playing one of these downloads that exact release.
+        if (admin && query.FolderId is not null && query.FolderId.StartsWith(ChooseFolderPrefix, StringComparison.Ordinal))
+        {
+            var film = titles.FirstOrDefault(t => t.Kind == "movie" && ChooseFolderPrefix + t.Id == query.FolderId);
+            var found = film is null
+                ? new List<ChannelItemInfo>()
+                : (await _releases.ForFilmAsync(film.TmdbId, film.Title, Year(film), cancellationToken).ConfigureAwait(false))
+                    .Select(r => ReleaseItem(film, r)).ToList();
+            return new ChannelItemResult { Items = found, TotalRecordCount = found.Count };
         }
 
         var kind = query.FolderId switch
@@ -123,6 +139,25 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     // BoxHarbor (Api/GetItController). Opening or browsing never does.
 
     private const string FilmFolderPrefix = "film-";
+    private const string ChooseFolderPrefix = "choose-";
+
+    private static ChannelItemInfo ChooseFolder(PanelItem t) => new()
+    {
+        Id = ChooseFolderPrefix + t.Id,
+        Name = "Choose a release",
+        Type = ChannelItemType.Folder,
+        FolderType = ChannelFolderType.Container,
+        ImageUrl = ArtFile("horizon-choose.png") ?? t.PosterUrl,
+        Overview = $"Pick the quality and tracker for {t.Title}. Opening this searches your trackers, which can take a few seconds; nothing downloads until you press Play on one.",
+        DateModified = DateTime.UtcNow,
+    };
+
+    private static ChannelItemInfo ReleaseItem(PanelItem film, FilmRelease r) => CardItem(
+        "release-" + r.Id,
+        r.Label(),
+        $"Press Play to download this release of {film.Title}.\n\n{r.Name}",
+        film.PosterUrl,
+        $"http://127.0.0.1:8096/BoxHarbor/Get/release/{Uri.EscapeDataString(r.Id)}.mp4?sig={Api.GetItController.SignRelease(r.Id)}");
 
     private static readonly long CardTicks = TimeSpan.FromSeconds(5).Ticks;
 
@@ -152,26 +187,40 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     private static ChannelItemInfo GetItItem(PanelItem t)
     {
         var year = Year(t);
-        var query = $"sig={GetItControllerSign(t.TmdbId)}&title={Uri.EscapeDataString(t.Title)}"
+        var query = $"sig={Api.GetItController.Sign(t.TmdbId)}&title={Uri.EscapeDataString(t.Title)}"
             + (year is null ? string.Empty : $"&year={year.Value.ToString(CultureInfo.InvariantCulture)}")
             + (t.PosterUrl is null ? string.Empty : $"&poster={Uri.EscapeDataString(t.PosterUrl)}");
+        return CardItem(
+            "get-" + t.Id,
+            "Get it with BoxHarbor",
+            $"Press Play to have BoxHarbor download {t.Title}. It goes on the Auto Pilot list, which grabs the best release at your usual quality, and shows up in your Movies library when it's done.",
+            ArtFile("horizon-get.png") ?? t.PosterUrl,
+            $"http://127.0.0.1:8096/BoxHarbor/Get/{t.TmdbId.ToString(CultureInfo.InvariantCulture)}.mp4?{query}");
+    }
+
+    /// <summary>
+    /// An entry whose "video" is a plugin address: Jellyfin's ffmpeg fetches it
+    /// only when the entry is played, and that fetch is the click.
+    /// </summary>
+    private static ChannelItemInfo CardItem(string id, string name, string overview, string? image, string address)
+    {
         var item = new ChannelItemInfo
         {
-            Id = "get-" + t.Id,
-            Name = "Get it with BoxHarbor",
+            Id = id,
+            Name = name,
             Type = ChannelItemType.Media,
             MediaType = ChannelMediaType.Video,
             ContentType = ChannelMediaContentType.Clip,
-            ImageUrl = ArtFile("horizon-get.png") ?? t.PosterUrl,
-            Overview = $"Press Play to have BoxHarbor download {t.Title}. It goes on the Auto Pilot list, which grabs the best release at your usual quality, and shows up in your Movies library when it's done.",
+            ImageUrl = image,
+            Overview = overview,
             RunTimeTicks = CardTicks,
             DateModified = DateTime.UtcNow,
         };
         item.MediaSources.Add(new MediaSourceInfo
         {
-            Id = "get-" + t.Id,
+            Id = id,
             // Jellyfin's own address, inside its container: its ffmpeg fetches it.
-            Path = $"http://127.0.0.1:8096/BoxHarbor/Get/{t.TmdbId.ToString(CultureInfo.InvariantCulture)}.mp4?{query}",
+            Path = address,
             Protocol = MediaProtocol.Http,
             Container = "mp4",
             IsRemote = true,
@@ -190,8 +239,6 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
         });
         return item;
     }
-
-    private static string GetItControllerSign(int tmdbId) => Api.GetItController.Sign(tmdbId);
 
     private static int? Year(PanelItem t)
         => int.TryParse(t.Year, NumberStyles.Integer, CultureInfo.InvariantCulture, out var y) ? y : null;

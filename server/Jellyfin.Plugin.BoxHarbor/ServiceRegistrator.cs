@@ -15,6 +15,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<TmdbClient>();
         serviceCollection.AddSingleton<BoxHarborFilters>();
+        serviceCollection.AddSingleton<BoxHarborReleases>();
 
         // Panels, in the order their rows appear. Add the next one here.
         serviceCollection.AddSingleton<IPanel, HorizonPanel>();
