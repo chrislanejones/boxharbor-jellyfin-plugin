@@ -2,8 +2,8 @@
 name: "BoxHarbor"
 guid: "411facd0-54e8-424b-b10b-64cff7d776f7"
 version: "0.1.0.0"
-targetAbi: "10.10.0.0"
-framework: "net8.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
 overview: "BoxHarbor panels on Jellyfin's Roku app"
 description: >
   Shows BoxHarbor panels, starting with On the Horizon, as home rows in the

@@ -71,6 +71,8 @@ public sealed class HorizonPanel : IPanel
             .Take(rowLength)
             .ToList();
 
+        // The user's type moved between Jellyfin versions (Jellyfin.Data in
+        // 10.10, Jellyfin.Database in 10.11+), so it is never named here.
         var user = _userManager.GetUserById(userId);
         return titles.Select(t => new PanelItem
         {
@@ -81,7 +83,7 @@ public sealed class HorizonPanel : IPanel
             Year = t.Year,
             Overview = t.Overview,
             PosterUrl = t.PosterUrl,
-            LibraryItemId = user is null ? null : FindInLibrary(user, t),
+            LibraryItemId = user is null ? null : FindInLibrary(new InternalItemsQuery(user), t),
         }).ToList();
     }
 
@@ -118,18 +120,15 @@ public sealed class HorizonPanel : IPanel
             => !(t.Kind == "movie" && inTheatres.Contains(t.TmdbId)) && !Tags.IsHidden(t.Tags, hidden);
     }
 
-    private string? FindInLibrary(Jellyfin.Data.Entities.User user, TmdbTitle title)
+    private string? FindInLibrary(InternalItemsQuery query, TmdbTitle title)
     {
-        var query = new InternalItemsQuery(user)
+        query.IncludeItemTypes = new[] { title.Kind == "movie" ? BaseItemKind.Movie : BaseItemKind.Series };
+        query.HasAnyProviderId = new Dictionary<string, string>
         {
-            IncludeItemTypes = new[] { title.Kind == "movie" ? BaseItemKind.Movie : BaseItemKind.Series },
-            HasAnyProviderId = new Dictionary<string, string>
-            {
-                [MetadataProvider.Tmdb.ToString()] = title.TmdbId.ToString(CultureInfo.InvariantCulture),
-            },
-            Recursive = true,
-            Limit = 1,
+            [MetadataProvider.Tmdb.ToString()] = title.TmdbId.ToString(CultureInfo.InvariantCulture),
         };
+        query.Recursive = true;
+        query.Limit = 1;
         var match = _libraryManager.GetItemList(query).FirstOrDefault();
         return match?.Id.ToString("N", CultureInfo.InvariantCulture);
     }

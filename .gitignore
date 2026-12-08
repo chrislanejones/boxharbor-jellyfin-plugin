@@ -7,3 +7,6 @@ server/**/obj/
 roku/.work/
 roku/dist/
 node_modules/
+
+# Plugin builds from scripts/deploy-dell.sh
+dist/

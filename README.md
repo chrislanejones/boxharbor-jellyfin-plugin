@@ -12,9 +12,9 @@ your library. Jellyfin already scans that same library.
 ## Status
 
 Early. Both parts build, and the plugin's rules have tests. The plugin has
-been loaded into a real Jellyfin 10.10.7 server: it serves the panel list to
-the Roku app and turns the web app away. Not tried yet: On the Horizon with a
-live TMDb key, and the Roku app on a real TV.
+been loaded into real Jellyfin 10.10.7 and 12.4 servers: it serves the panel
+list to the Roku app and turns the web app away. Not tried yet: On the
+Horizon with a live TMDb key, and the Roku app on a real TV.
 
 ## The two parts
 
@@ -62,30 +62,51 @@ without rebuilding the app.
 
 ## Requirements
 
-- Jellyfin 10.10 or newer.
+- Jellyfin 10.10, 10.11 or 12.x. Each needs its own build of the plugin.
 - A TMDb key (free at themoviedb.org).
 - A Roku TV or player with developer mode turned on, for sideloading.
 
-## Build
+## Put it on the Dell and the TV
 
-Server plugin (needs the .NET 8 SDK):
+From a computer on the home network that can `ssh` to the Dell:
 
 ```bash
-cd server && dotnet test && dotnet publish Jellyfin.Plugin.BoxHarbor -c Release -o ../dist/plugin
+ROKU_IP=192.168.50.x ROKU_DEV_PASSWORD=... scripts/deploy-dell.sh
 ```
 
-Copy `dist/plugin/Jellyfin.Plugin.BoxHarbor.dll` into a `BoxHarbor` folder in
-Jellyfin's `plugins` directory and restart Jellyfin. A plugin repository URL
-for **Dashboard → Plugins → Repositories** is planned for the first release.
+The script:
+
+1. Reads which Jellyfin version the Dell runs and builds the plugin for it.
+   It uses the local .NET SDK, or Docker if there isn't one.
+2. Puts the plugin in the Jellyfin container. It copies BoxHarbor's TMDb key
+   and region into the plugin's settings on the Dell, so the key never leaves
+   the Dell. If plugin settings are already there, it leaves them alone.
+3. Restarts Jellyfin and checks that the plugin answers.
+4. Builds the Roku app, installs it on the TV and opens it.
+
+Turn on developer mode on the TV before step 4 (see
+[roku/README.md](roku/README.md)). The first time the app opens, sign in to
+the Dell's Jellyfin with the remote. `scripts/deploy-dell.sh plugin` does
+only the Dell, and `scripts/deploy-dell.sh roku` does only the TV.
+
+## Build by hand
+
+Server plugin, for the Jellyfin version it will run on (12.4 if you leave the
+version out):
+
+```bash
+cd server && dotnet test -p:JellyfinVersion=12.4.0 && dotnet publish Jellyfin.Plugin.BoxHarbor -c Release -p:JellyfinVersion=12.4.0 -o ../dist/plugin
+```
+
+Jellyfin 12.x needs the .NET 10 SDK, 10.11 needs .NET 9, and 10.10 needs .NET 8.
+Copy `Jellyfin.Plugin.BoxHarbor.dll` into a `BoxHarbor` folder in Jellyfin's
+`plugins` directory and restart Jellyfin.
 
 Roku app (needs git and Node 20+):
 
 ```bash
 roku/build.sh
 ```
-
-Then sideload `roku/dist/jellyfin-boxharbor.zip`, as
-[roku/README.md](roku/README.md) describes.
 
 ## License
 
