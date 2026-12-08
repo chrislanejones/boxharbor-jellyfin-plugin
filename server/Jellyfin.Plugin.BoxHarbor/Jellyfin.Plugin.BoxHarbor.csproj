@@ -37,6 +37,8 @@
   <ItemGroup>
     <None Remove="Configuration\configPage.html" />
     <EmbeddedResource Include="Configuration\configPage.html" />
+    <!-- The channel's picture: art/make-horizon-art.py draws it. -->
+    <EmbeddedResource Include="Horizon\horizon.png" />
   </ItemGroup>
 
 </Project>
