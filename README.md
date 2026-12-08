@@ -11,8 +11,10 @@ your library. Jellyfin already scans that same library.
 
 ## Status
 
-Early. Both parts build and the plugin's rules have tests. Neither part has
-been run on a real Jellyfin server or Roku yet.
+Early. Both parts build, and the plugin's rules have tests. The plugin has
+been loaded into a real Jellyfin 10.10.7 server: it serves the panel list to
+the Roku app and turns the web app away. Not tried yet: On the Horizon with a
+live TMDb key, and the Roku app on a real TV.
 
 ## The two parts
 
