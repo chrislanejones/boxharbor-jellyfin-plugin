@@ -10,6 +10,7 @@ using MediaBrowser.Controller.Channels;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Channels;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.MediaInfo;
@@ -74,11 +75,18 @@ public sealed class HorizonChannel : IChannel
     }
 
     /// <inheritdoc />
+    // The tile in My Media: the horizon icon, "On the Horizon", a brass rule,
+    // "What's streaming". One 16:9 picture serves both kinds Jellyfin asks for.
     public Task<DynamicImageResponse> GetChannelImage(ImageType type, CancellationToken cancellationToken)
-        => Task.FromResult(new DynamicImageResponse { HasImage = false });
+    {
+        var stream = typeof(HorizonChannel).Assembly.GetManifestResourceStream("Jellyfin.Plugin.BoxHarbor.Horizon.horizon.png");
+        return Task.FromResult(stream is null
+            ? new DynamicImageResponse { HasImage = false }
+            : new DynamicImageResponse { HasImage = true, Stream = stream, Format = ImageFormat.Png, Protocol = MediaProtocol.File });
+    }
 
     /// <inheritdoc />
-    public IEnumerable<ImageType> GetSupportedChannelImages() => Array.Empty<ImageType>();
+    public IEnumerable<ImageType> GetSupportedChannelImages() => new[] { ImageType.Primary, ImageType.Thumb };
 
     private ChannelItemInfo ToChannelItem(PanelItem t)
     {
