@@ -18,6 +18,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public string BoxHarborUrl { get; set; } = "http://127.0.0.1:3000";
 
+    /// <summary>
+    /// Signs Get it with BoxHarbor links (made on first use). Not shown on the
+    /// dashboard page; clearing it makes a new one and retires old links.
+    /// </summary>
+    public string GetItSecret { get; set; } = string.Empty;
+
     public string TmdbToken { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the region whose cinema slate counts as "in theatres".</summary>
@@ -41,6 +47,9 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets how many titles the row shows.</summary>
     public int RowLength { get; set; } = 40;
+
+    /// <summary>Most films, and most series, in the On the Horizon channel's folders.</summary>
+    public int ChannelPerKind { get; set; } = 100;
 
     /// <summary>
     /// Gets or sets a value indicating whether panels are served only to the

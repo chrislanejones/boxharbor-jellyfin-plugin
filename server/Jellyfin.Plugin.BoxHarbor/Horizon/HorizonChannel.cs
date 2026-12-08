@@ -24,22 +24,31 @@ namespace Jellyfin.Plugin.BoxHarbor.Horizon;
 /// that's already in a library plays from its file; anything else is a
 /// poster and a summary saying to get it from BoxHarbor.
 /// </summary>
-public sealed class HorizonChannel : IChannel
+public sealed class HorizonChannel : IChannel, IHasCacheKey
 {
-    private readonly IPanel _horizon;
+    private readonly HorizonPanel _horizon;
     private readonly ILibraryManager _libraryManager;
     private readonly BoxHarborFilters _filters;
+    private readonly IUserManager _userManager;
 
     /// <summary>Initializes a new instance of the <see cref="HorizonChannel"/> class.</summary>
     /// <param name="panels">The registered panels; On the Horizon is the one used.</param>
     /// <param name="libraryManager">Jellyfin's library, for titles already owned.</param>
     /// <param name="filters">BoxHarbor's filters, whose last answer is part of the cache key.</param>
-    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters)
+    /// <param name="userManager">Jellyfin's users: only admins get Get it.</param>
+    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters, IUserManager userManager)
     {
-        _horizon = panels.First(p => p.Id == "horizon");
+        _horizon = panels.OfType<HorizonPanel>().First();
         _libraryManager = libraryManager;
         _filters = filters;
+        _userManager = userManager;
     }
+
+    /// <inheritdoc />
+    // Admins and everyone else get separate cached lists: only an admin's
+    // films carry Get it with BoxHarbor.
+    public string? GetCacheKey(string? userId)
+        => Guid.TryParse(userId, out var id) && IsAdmin(id) ? "admin" : "user";
 
     /// <inheritdoc />
     public string Name => "On the Horizon";
@@ -54,7 +63,7 @@ public sealed class HorizonChannel : IChannel
     // drops the cached list.
     // The last filters BoxHarbor sent are part of it too, so hiding a genre
     // there shows on the TV at the next refresh rather than the next hour.
-    public string DataVersion => "4-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
+    public string DataVersion => "6-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
 
     /// <inheritdoc />
     public string HomePageUrl => "https://github.com/chrislanejones/boxharbor-jellyfin-plugin";
@@ -79,7 +88,20 @@ public sealed class HorizonChannel : IChannel
     // apart in every Jellyfin app; each folder holds that kind's titles.
     public async Task<ChannelItemResult> GetChannelItems(InternalChannelItemQuery query, CancellationToken cancellationToken)
     {
-        var titles = await _horizon.GetItemsAsync(query.UserId, cancellationToken).ConfigureAwait(false);
+        // Not the Roku row's 40: each folder gets as many as TMDb's trending
+        // list holds after the filters, up to ChannelPerKind.
+        var perKind = Math.Clamp((Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration()).ChannelPerKind, 1, 120);
+        var titles = await _horizon.GetChannelItemsAsync(query.UserId, perKind, cancellationToken).ConfigureAwait(false);
+        var admin = IsAdmin(query.UserId);
+
+        // Inside one film's folder (admins, films not owned yet): Get it.
+        if (admin && query.FolderId is not null && query.FolderId.StartsWith(FilmFolderPrefix, StringComparison.Ordinal))
+        {
+            var film = titles.FirstOrDefault(t => t.Kind == "movie" && FilmFolderPrefix + t.Id == query.FolderId);
+            var inside = film is null ? new List<ChannelItemInfo>() : new List<ChannelItemInfo> { GetItItem(film) };
+            return new ChannelItemResult { Items = inside, TotalRecordCount = inside.Count };
+        }
+
         var kind = query.FolderId switch
         {
             MoviesFolder => "movie",
@@ -88,9 +110,91 @@ public sealed class HorizonChannel : IChannel
         };
         var items = kind is null
             ? Folders(titles)
-            : titles.Where(t => t.Kind == kind).Select(ToChannelItem).ToList();
+            : titles.Where(t => t.Kind == kind)
+                .Select(t => admin && t.Kind == "movie" && OwnedFile(t) is null ? FilmFolder(t) : ToChannelItem(t))
+                .ToList();
         return new ChannelItemResult { Items = items, TotalRecordCount = items.Count };
     }
+
+    // --- Get it with BoxHarbor (films, admins only) ---------------------------
+    // A film not owned yet is a folder holding one entry, Get it with BoxHarbor.
+    // Its video is the plugin's /BoxHarbor/Get address: Jellyfin's ffmpeg
+    // fetches it only when the entry is played, and that fetch is what tells
+    // BoxHarbor (Api/GetItController). Opening or browsing never does.
+
+    private const string FilmFolderPrefix = "film-";
+
+    private static readonly long CardTicks = TimeSpan.FromSeconds(5).Ticks;
+
+    private bool IsAdmin(Guid userId)
+    {
+        if (userId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var user = _userManager.GetUserById(userId);
+        return user is not null && _userManager.GetUserDto(user).Policy?.IsAdministrator == true;
+    }
+
+    private static ChannelItemInfo FilmFolder(PanelItem t) => new()
+    {
+        Id = FilmFolderPrefix + t.Id,
+        Name = t.Title,
+        Type = ChannelItemType.Folder,
+        FolderType = ChannelFolderType.Container,
+        ImageUrl = t.PosterUrl,
+        ProductionYear = Year(t),
+        Overview = Summary(t, false),
+        DateModified = DateTime.UtcNow,
+    };
+
+    private static ChannelItemInfo GetItItem(PanelItem t)
+    {
+        var year = Year(t);
+        var query = $"sig={GetItControllerSign(t.TmdbId)}&title={Uri.EscapeDataString(t.Title)}"
+            + (year is null ? string.Empty : $"&year={year.Value.ToString(CultureInfo.InvariantCulture)}")
+            + (t.PosterUrl is null ? string.Empty : $"&poster={Uri.EscapeDataString(t.PosterUrl)}");
+        var item = new ChannelItemInfo
+        {
+            Id = "get-" + t.Id,
+            Name = "Get it with BoxHarbor",
+            Type = ChannelItemType.Media,
+            MediaType = ChannelMediaType.Video,
+            ContentType = ChannelMediaContentType.Clip,
+            ImageUrl = ArtFile("horizon-get.png") ?? t.PosterUrl,
+            Overview = $"Press Play to have BoxHarbor download {t.Title}. It goes on the Auto Pilot list, which grabs the best release at your usual quality, and shows up in your Movies library when it's done.",
+            RunTimeTicks = CardTicks,
+            DateModified = DateTime.UtcNow,
+        };
+        item.MediaSources.Add(new MediaSourceInfo
+        {
+            Id = "get-" + t.Id,
+            // Jellyfin's own address, inside its container: its ffmpeg fetches it.
+            Path = $"http://127.0.0.1:8096/BoxHarbor/Get/{t.TmdbId.ToString(CultureInfo.InvariantCulture)}.mp4?{query}",
+            Protocol = MediaProtocol.Http,
+            Container = "mp4",
+            IsRemote = true,
+            // Not played straight by the TV (it can't reach 127.0.0.1 here), and
+            // never probed while browsing: the streams are described below.
+            SupportsDirectPlay = false,
+            SupportsDirectStream = true,
+            SupportsTranscoding = true,
+            SupportsProbing = false,
+            RunTimeTicks = CardTicks,
+            MediaStreams = new List<MediaStream>
+            {
+                new() { Type = MediaStreamType.Video, Codec = "h264", Width = 1280, Height = 720, Index = 0, IsDefault = true },
+                new() { Type = MediaStreamType.Audio, Codec = "aac", Channels = 2, SampleRate = 48000, Index = 1, IsDefault = true },
+            },
+        });
+        return item;
+    }
+
+    private static string GetItControllerSign(int tmdbId) => Api.GetItController.Sign(tmdbId);
+
+    private static int? Year(PanelItem t)
+        => int.TryParse(t.Year, NumberStyles.Integer, CultureInfo.InvariantCulture, out var y) ? y : null;
 
     // New ids when a folder's picture changes: Jellyfin keeps a folder's first
     // picture and never asks again.
