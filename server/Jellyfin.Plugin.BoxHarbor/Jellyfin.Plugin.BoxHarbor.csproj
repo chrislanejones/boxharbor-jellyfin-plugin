@@ -41,6 +41,8 @@
     <EmbeddedResource Include="Horizon\horizon.png" />
     <EmbeddedResource Include="Horizon\horizon-movies.png" />
     <EmbeddedResource Include="Horizon\horizon-tv.png" />
+    <EmbeddedResource Include="Horizon\horizon-get.png" />
+    <EmbeddedResource Include="Horizon\added.mp4" />
   </ItemGroup>
 
 </Project>

@@ -49,7 +49,31 @@ public sealed class HorizonPanel : IPanel
     public bool IsEnabled(PluginConfiguration config) => config.HorizonEnabled;
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<PanelItem>> GetItemsAsync(Guid userId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<PanelItem>> GetItemsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        var rowLength = Math.Clamp(config.RowLength, 1, 120);
+        return BuildAsync(userId, titles => titles.Take(rowLength), cancellationToken);
+    }
+
+    /// <summary>
+    /// The channel's list: up to <paramref name="perKind"/> films and as many
+    /// series, rather than one Roku row's worth split between them.
+    /// </summary>
+    /// <param name="userId">The signed-in user, for titles already owned.</param>
+    /// <param name="perKind">Most films, and most series.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>Films and series in rank order.</returns>
+    public Task<IReadOnlyList<PanelItem>> GetChannelItemsAsync(Guid userId, int perKind, CancellationToken cancellationToken)
+        => BuildAsync(
+            userId,
+            titles => titles.Where(t => t.Kind == "movie").Take(perKind).Concat(titles.Where(t => t.Kind == "tv").Take(perKind)),
+            cancellationToken);
+
+    private async Task<IReadOnlyList<PanelItem>> BuildAsync(
+        Guid userId,
+        Func<IEnumerable<TmdbTitle>, IEnumerable<TmdbTitle>> limit,
+        CancellationToken cancellationToken)
     {
         var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
         if (string.IsNullOrWhiteSpace(config.TmdbToken))
@@ -69,11 +93,8 @@ public sealed class HorizonPanel : IPanel
 
         var theatres = theatresTask.Result;
         var hidden = filters.HiddenTags;
-        var rowLength = Math.Clamp(config.RowLength, 1, 120);
-
-        var titles = Select(moviesTask.Result, showsTask.Result, theatres, hidden)
-            .Where(t => t.PosterUrl is not null)
-            .Take(rowLength)
+        var titles = limit(Select(moviesTask.Result, showsTask.Result, theatres, hidden)
+            .Where(t => t.PosterUrl is not null))
             .ToList();
 
         // The user's type moved between Jellyfin versions (Jellyfin.Data in
