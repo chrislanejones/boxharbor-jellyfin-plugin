@@ -48,10 +48,17 @@ public class GetItController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>The signature for one film's link, made with the plugin's secret.</summary>
+    /// <summary>The signature for one film's Get it link, made with the plugin's secret.</summary>
     /// <param name="tmdbId">The film.</param>
     /// <returns>Hex, 32 characters.</returns>
-    public static string Sign(int tmdbId)
+    public static string Sign(int tmdbId) => SignSubject("get-it:" + tmdbId.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>The signature for one release's link.</summary>
+    /// <param name="releaseId">BoxHarbor's id for the release.</param>
+    /// <returns>Hex, 32 characters.</returns>
+    public static string SignRelease(string releaseId) => SignSubject("release:" + releaseId);
+
+    private static string SignSubject(string subject)
     {
         var plugin = Plugin.Instance;
         var config = plugin?.Configuration;
@@ -67,7 +74,7 @@ public class GetItController : ControllerBase
         }
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(config.GetItSecret));
-        var mac = hmac.ComputeHash(Encoding.UTF8.GetBytes("get-it:" + tmdbId.ToString(CultureInfo.InvariantCulture)));
+        var mac = hmac.ComputeHash(Encoding.UTF8.GetBytes(subject));
         return Convert.ToHexString(mac, 0, 16).ToLowerInvariant();
     }
 
@@ -90,8 +97,7 @@ public class GetItController : ControllerBase
         [FromQuery] string? poster,
         CancellationToken cancellationToken)
     {
-        var expected = Sign(tmdbId);
-        if (expected.Length == 0 || sig is null || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(sig), Encoding.ASCII.GetBytes(expected)))
+        if (!Valid(sig, Sign(tmdbId)))
         {
             return StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -103,6 +109,55 @@ public class GetItController : ControllerBase
             await TellBoxHarbor(tmdbId, title, year, poster, cancellationToken).ConfigureAwait(false);
         }
 
+        return Card();
+    }
+
+    /// <summary>Downloads the release picked in Choose a release, then plays the Added card.</summary>
+    /// <param name="releaseId">BoxHarbor's id for the release.</param>
+    /// <param name="sig">The link's signature.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The card, as MP4.</returns>
+    [HttpGet("release/{releaseId}.mp4")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult> GetRelease([FromRoute] string releaseId, [FromQuery] string sig, CancellationToken cancellationToken)
+    {
+        if (!Valid(sig, SignRelease(releaseId)))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var url = (Plugin.Instance?.Configuration.BoxHarborUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (url.Length > 0 && Released.TryAdd(releaseId, DateTimeOffset.UtcNow))
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                var res = await _httpClientFactory.CreateClient()
+                    .PostAsJsonAsync($"{url}/api/panels/grab", new { id = releaseId }, timeout.Token)
+                    .ConfigureAwait(false);
+                _logger.LogInformation("Choose a release: {Id} → HTTP {Status}", releaseId, (int)res.StatusCode);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+            {
+                Released.TryRemove(releaseId, out _);
+                _logger.LogWarning("Choose a release: {Id} didn't reach BoxHarbor ({Error})", releaseId, e.Message);
+            }
+        }
+
+        return Card();
+    }
+
+    // A release is sent to BoxHarbor once, however many times ffmpeg asks.
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> Released = new(StringComparer.Ordinal);
+
+    private static bool Valid(string? sig, string expected)
+        => expected.Length > 0 && sig is not null && sig.Length == expected.Length
+           && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(sig), Encoding.ASCII.GetBytes(expected));
+
+    private ActionResult Card()
+    {
         var card = typeof(GetItController).Assembly.GetManifestResourceStream("Jellyfin.Plugin.BoxHarbor.Horizon.added.mp4");
         return card is null ? NotFound() : File(card, "video/mp4", enableRangeProcessing: true);
     }
