@@ -1,0 +1,43 @@
+using Jellyfin.Plugin.BoxHarbor.Horizon;
+using MediaBrowser.Model.Plugins;
+
+namespace Jellyfin.Plugin.BoxHarbor.Configuration;
+
+/// <summary>
+/// The plugin's settings. Defaults follow the rules BoxHarbor runs with on the
+/// Dell (TMDb ranking, titles still in cinemas left out, anime hidden) with
+/// Asian titles switched off too.
+/// </summary>
+public class PluginConfiguration : BasePluginConfiguration
+{
+    /// <summary>Gets or sets the TMDb key: a v4 read token (starts "eyJ") or a v3 API key.</summary>
+    public string TmdbToken { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the region whose cinema slate counts as "in theatres".</summary>
+    public string Region { get; set; } = "US";
+
+    /// <summary>Gets or sets a value indicating whether the On the Horizon panel is on.</summary>
+    public bool HorizonEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether films still in cinemas are left
+    /// out. BoxHarbor's Streaming default: their only copies are CAM rips.
+    /// </summary>
+    public bool HideInTheatres { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the TMDb genre ids and made-up tags (anime -1, overseas
+    /// -2 and down) On the Horizon leaves out. An array, not a list: the XML
+    /// serializer replaces an array but appends to a list's defaults.
+    /// </summary>
+    public int[] HiddenTags { get; set; } = Tags.DefaultHidden;
+
+    /// <summary>Gets or sets how many titles the row shows.</summary>
+    public int RowLength { get; set; } = 40;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether panels are served only to the
+    /// Jellyfin Roku app. On for now: Roku is the only client that shows them.
+    /// </summary>
+    public bool RokuOnly { get; set; } = true;
+}

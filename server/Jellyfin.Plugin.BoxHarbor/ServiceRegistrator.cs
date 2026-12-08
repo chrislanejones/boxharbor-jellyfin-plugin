@@ -1,0 +1,20 @@
+using Jellyfin.Plugin.BoxHarbor.Horizon;
+using Jellyfin.Plugin.BoxHarbor.Panels;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Plugins;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jellyfin.Plugin.BoxHarbor;
+
+/// <summary>Registers the plugin's services with Jellyfin.</summary>
+public class ServiceRegistrator : IPluginServiceRegistrator
+{
+    /// <inheritdoc />
+    public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
+    {
+        serviceCollection.AddSingleton<TmdbClient>();
+
+        // Panels, in the order their rows appear. Add the next one here.
+        serviceCollection.AddSingleton<IPanel, HorizonPanel>();
+    }
+}

@@ -1,38 +1,115 @@
 # BoxHarbor for Jellyfin
 
-A Jellyfin plugin that puts the BoxHarbor interface inside Jellyfin. Search,
-dock what you find, and watch it arrive, without leaving the server you
-already stream from.
+Puts BoxHarbor's panels inside Jellyfin, so the two feel like one app. For now
+it works on **Roku TVs only**, and the one panel is **On the Horizon**: what's
+trending this week, as BoxHarbor shows it, as a row on the Jellyfin home
+screen.
 
 BoxHarbor is a self-hosted media harbor: it searches indexers, downloads
 through its own qBittorrent or Transmission, and imports finished files into
-your library. Jellyfin already scans that same library. This plugin closes the
-loop so the two feel like one app.
+your library. Jellyfin already scans that same library.
 
 ## Status
 
-Early. The repo is set up and the plugin is not built yet. Nothing here is
-ready to install.
+Early. Both parts build, and the plugin's rules have tests. The plugin has
+been loaded into real Jellyfin 10.10.7 and 12.4 servers: it serves the panel
+list to the Roku app and turns the web app away. Not tried yet: On the
+Horizon with a live TMDb key, and the Roku app on a real TV.
 
-## What it will do
+## The two parts
 
-- Add a BoxHarbor page to the Jellyfin dashboard and side menu.
-- Search and add titles from inside Jellyfin.
-- Show download progress, so you can see what's on the way.
-- Point Jellyfin at a BoxHarbor server you already run. The plugin is the
-  window; BoxHarbor does the work.
+A Jellyfin server plugin can't change how the Roku app looks or add rows to
+it. So there are two parts:
+
+| Part | Folder | What it does |
+| --- | --- | --- |
+| Server plugin | `server/` | Serves BoxHarbor panels at `/BoxHarbor/Panels`, to the Roku app only. Adds a BoxHarbor page to the Jellyfin dashboard. |
+| Roku app | `roku/` | The official Jellyfin Roku app with BoxHarbor's colours and a home row for each panel. Installed by sideloading. See [roku/README.md](roku/README.md). |
+
+## On the Horizon
+
+The same list BoxHarbor's On the Horizon board shows: TMDb's trending titles
+of the week, films and series mixed by rank. It uses the same rules as the
+BoxHarbor install on the Dell, with Asian titles switched off:
+
+| Setting | Default |
+| --- | --- |
+| Films still in cinemas (CAM copies only) | Hidden, US cinemas |
+| Anime | Hidden (BoxHarbor's default) |
+| Korean, Japanese, Chinese, Indian, Thai | Hidden ("Hide Asian titles") |
+| Titles in the row | 40 |
+
+You can change all of these in **Dashboard → Plugins → BoxHarbor**. The tags
+are BoxHarbor's own: a Japanese animated title counts as Anime, not Japanese,
+and the overseas tags go by the title's original language.
+
+If a title is already in one of your libraries, selecting it opens Jellyfin's
+normal details screen. Otherwise you get a short summary that says to get it
+from BoxHarbor.
+
+The plugin talks to TMDb directly with your TMDb key, the same key BoxHarbor
+uses. It doesn't need to reach the BoxHarbor server, because BoxHarbor has no
+API key for other apps yet.
+
+## Adding the next panel
+
+1. Write a class in `server/` that implements `IPanel` (an id, a title, and
+   its titles for a user).
+2. Register it in `ServiceRegistrator.cs`.
+
+The Roku app reads the panel list from the server, so the new row shows up
+without rebuilding the app.
 
 ## Requirements
 
-- Jellyfin 10.10 or newer.
-- A running BoxHarbor server that Jellyfin can reach on your network.
+- Jellyfin 10.10, 10.11 or 12.x. Each needs its own build of the plugin.
+- A TMDb key (free at themoviedb.org).
+- A Roku TV or player with developer mode turned on, for sideloading.
 
-## Install
+## Put it on the Dell and the TV
 
-Coming once there's a first release. The plan is a Jellyfin plugin
-repository URL you paste into **Dashboard → Plugins → Repositories**, then
-install BoxHarbor from the catalog like any other plugin.
+From a computer on the home network that can `ssh` to the Dell:
+
+```bash
+ROKU_IP=192.168.50.x ROKU_DEV_PASSWORD=... scripts/deploy-dell.sh
+```
+
+The script:
+
+1. Reads which Jellyfin version the Dell runs and builds the plugin for it.
+   It uses the local .NET SDK, or Docker if there isn't one.
+2. Puts the plugin in the Jellyfin container. It copies BoxHarbor's TMDb key
+   and region into the plugin's settings on the Dell, so the key never leaves
+   the Dell. If plugin settings are already there, it leaves them alone.
+3. Restarts Jellyfin and checks that the plugin answers.
+4. Builds the Roku app, installs it on the TV and opens it.
+
+Turn on developer mode on the TV before step 4 (see
+[roku/README.md](roku/README.md)). The first time the app opens, sign in to
+the Dell's Jellyfin with the remote. `scripts/deploy-dell.sh plugin` does
+only the Dell, and `scripts/deploy-dell.sh roku` does only the TV.
+
+## Build by hand
+
+Server plugin, for the Jellyfin version it will run on (12.4 if you leave the
+version out):
+
+```bash
+cd server && dotnet test -p:JellyfinVersion=12.4.0 && dotnet publish Jellyfin.Plugin.BoxHarbor -c Release -p:JellyfinVersion=12.4.0 -o ../dist/plugin
+```
+
+Jellyfin 12.x needs the .NET 10 SDK, 10.11 needs .NET 9, and 10.10 needs .NET 8.
+Copy `Jellyfin.Plugin.BoxHarbor.dll` into a `BoxHarbor` folder in Jellyfin's
+`plugins` directory and restart Jellyfin.
+
+Roku app (needs git and Node 20+):
+
+```bash
+roku/build.sh
+```
 
 ## License
 
-Not chosen yet.
+Not chosen yet. The Roku build comes from the GPL-2.0 Jellyfin Roku app, so
+the build is GPL-2.0 too. Jellyfin server plugins are usually GPL as well,
+because they link against Jellyfin's GPL libraries.
