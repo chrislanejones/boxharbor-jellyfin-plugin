@@ -63,7 +63,15 @@ deploy_plugin() {
 set -euo pipefail
 JF=$1; BH=$2; NAME=$3
 # Jellyfin's port is published on the Dell; inside the container is the fallback.
-jf_get() { curl -s "$@" "http://localhost:8096$path" 2>/dev/null || docker exec "$JF" curl -s "$@" "http://localhost:8096$path"; }
+# Prints the HTTP status for a path, or 000 while Jellyfin isn't answering.
+# Never fails, so set -e doesn't end the script while Jellyfin restarts.
+jf_code() {
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8096$1" 2>/dev/null) ||
+    code=$(docker exec "$JF" curl -s -o /dev/null -w '%{http_code}' "http://localhost:8096$1" 2>/dev/null) ||
+    code=000
+  printf '%s' "$code"
+}
 
 # linuxserver's image keeps data in /config/data; Jellyfin's own in /config.
 plugins=$(docker exec "$JF" sh -c 'for d in /config/data/plugins /config/plugins; do [ -d "$d" ] && { echo "$d"; exit; }; done')
@@ -124,11 +132,11 @@ echo "restarting $JF"
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 docker restart "$JF" >/dev/null
 for _ in $(seq 1 60); do
-  path=/System/Info/Public; [ "$(jf_get -o /dev/null -w '%{http_code}')" = 200 ] && break
+  [ "$(jf_code /System/Info/Public)" = 200 ] && break
   sleep 2
 done
 # 401 means the route is there and wants a sign-in; 404 means the plugin didn't load.
-path=/BoxHarbor/Panels; code=$(jf_get -o /dev/null -w '%{http_code}')
+code=$(jf_code /BoxHarbor/Panels)
 docker logs --since "$since" "$JF" 2>&1 | grep -i boxharbor | tail -5 || true
 [ "$code" = 401 ] && echo "plugin loaded: /BoxHarbor/Panels answers" || { echo "plugin not answering (HTTP $code)" >&2; exit 1; }
 REMOTE
