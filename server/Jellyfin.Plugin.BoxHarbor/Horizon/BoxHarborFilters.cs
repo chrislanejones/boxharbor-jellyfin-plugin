@@ -41,17 +41,33 @@ public sealed class BoxHarborFilters
         _logger = logger;
     }
 
-    /// <summary>The last filters used, as a short string, for the channel's cache key.</summary>
+    /// <summary>
+    /// The filters in force, as a short string, for the channel's cache key:
+    /// BoxHarbor's last answer, or the plugin's own settings as they are now,
+    /// so changing either shows at the channel's next refresh.
+    /// </summary>
     public string Signature
     {
         get
         {
-            var last = _cached?.Value;
-            return last is null
+            var config = Plugin.Instance?.Configuration;
+            var cached = _cached;
+            var f = cached is not null && cached.Value.Value.FromBoxHarbor && cached.Value.Url == UrlOf(config)
+                ? cached.Value.Value
+                : config is null ? null : Own(config);
+            return f is null
                 ? "none"
-                : $"{(last.FromBoxHarbor ? "bh" : "own")}{string.Join('.', last.HiddenTags)}{(last.HideInTheatres ? "c" : string.Empty)}";
+                : $"{(f.FromBoxHarbor ? "bh" : "own")}{string.Join('.', f.HiddenTags)}{(f.HideInTheatres ? "c" : string.Empty)}{f.Region}";
         }
     }
+
+    private static string UrlOf(PluginConfiguration? config) => (config?.BoxHarborUrl ?? string.Empty).Trim().TrimEnd('/');
+
+    private static HorizonFilters Own(PluginConfiguration config) => new(
+        config.HiddenTags ?? Array.Empty<int>(),
+        config.HideInTheatres,
+        string.IsNullOrWhiteSpace(config.Region) ? "US" : config.Region.Trim().ToUpperInvariant(),
+        false);
 
     /// <summary>BoxHarbor's filters, or the plugin's own when BoxHarbor isn't set or doesn't answer.</summary>
     /// <param name="config">The plugin's settings.</param>
@@ -59,12 +75,8 @@ public sealed class BoxHarborFilters
     /// <returns>The filters to use.</returns>
     public async Task<HorizonFilters> GetAsync(PluginConfiguration config, CancellationToken cancellationToken)
     {
-        var own = new HorizonFilters(
-            config.HiddenTags ?? Array.Empty<int>(),
-            config.HideInTheatres,
-            string.IsNullOrWhiteSpace(config.Region) ? "US" : config.Region.Trim(),
-            false);
-        var url = (config.BoxHarborUrl ?? string.Empty).Trim().TrimEnd('/');
+        var own = Own(config);
+        var url = UrlOf(config);
         if (url.Length == 0)
         {
             return own;
@@ -73,7 +85,9 @@ public sealed class BoxHarborFilters
         var cached = _cached;
         if (cached is not null && cached.Value.Url == url && DateTimeOffset.UtcNow - cached.Value.At < CacheFor)
         {
-            return cached.Value.Value;
+            // While BoxHarbor is down, the plugin's own settings as they are
+            // now, so a change on the dashboard shows at once.
+            return cached.Value.Value.FromBoxHarbor ? cached.Value.Value : own;
         }
 
         try
@@ -107,7 +121,8 @@ public sealed class BoxHarborFilters
                 _logger.LogWarning("BoxHarbor didn't send its filters ({Url}: {Error}); using the plugin's own", url, e.Message);
             }
 
-            // Kept for the same 10 minutes, so a down BoxHarbor isn't asked on every page.
+            // The miss is kept for the same 10 minutes, so a down BoxHarbor
+            // isn't asked on every page.
             _cached = (DateTimeOffset.UtcNow, url, own);
             return own;
         }

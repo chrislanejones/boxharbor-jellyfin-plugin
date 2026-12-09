@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.BoxHarbor.Panels;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Channels;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
@@ -31,6 +32,7 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     private readonly BoxHarborFilters _filters;
     private readonly IUserManager _userManager;
     private readonly BoxHarborReleases _releases;
+    private readonly IServerApplicationHost _appHost;
 
     /// <summary>Initializes a new instance of the <see cref="HorizonChannel"/> class.</summary>
     /// <param name="panels">The registered panels; On the Horizon is the one used.</param>
@@ -38,9 +40,17 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     /// <param name="filters">BoxHarbor's filters, whose last answer is part of the cache key.</param>
     /// <param name="userManager">Jellyfin's users: only admins get Get it.</param>
     /// <param name="releases">BoxHarbor's release lists, for Choose a release.</param>
-    public HorizonChannel(IEnumerable<IPanel> panels, ILibraryManager libraryManager, BoxHarborFilters filters, IUserManager userManager, BoxHarborReleases releases)
+    /// <param name="appHost">Jellyfin itself, for the address its own ffmpeg reaches it at.</param>
+    public HorizonChannel(
+        IEnumerable<IPanel> panels,
+        ILibraryManager libraryManager,
+        BoxHarborFilters filters,
+        IUserManager userManager,
+        BoxHarborReleases releases,
+        IServerApplicationHost appHost)
     {
         _releases = releases;
+        _appHost = appHost;
         _horizon = panels.OfType<HorizonPanel>().First();
         _libraryManager = libraryManager;
         _filters = filters;
@@ -63,10 +73,10 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
     // Changes every hour, so Jellyfin asks for the list again at most hourly.
     // The leading number goes up when the channel's shape changes (2: the
     // Movies and TV Shows folders; 3: their own pictures), so a new build
-    // drops the cached list.
+    // drops the cached list (8: Get it links use Jellyfin's own address).
     // The last filters BoxHarbor sent are part of it too, so hiding a genre
     // there shows on the TV at the next refresh rather than the next hour.
-    public string DataVersion => "7-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
+    public string DataVersion => "8-" + DateTime.UtcNow.ToString("yyyyMMddHH", CultureInfo.InvariantCulture) + "-" + _filters.Signature;
 
     /// <inheritdoc />
     public string HomePageUrl => "https://github.com/chrislanejones/boxharbor-jellyfin-plugin";
@@ -152,12 +162,35 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
         DateModified = DateTime.UtcNow,
     };
 
-    private static ChannelItemInfo ReleaseItem(PanelItem film, FilmRelease r) => CardItem(
+    private ChannelItemInfo ReleaseItem(PanelItem film, FilmRelease r) => CardItem(
         "release-" + r.Id,
         r.Label(),
         $"Press Play to download this release of {film.Title}.\n\n{r.Name}",
         film.PosterUrl,
-        $"http://127.0.0.1:8096/BoxHarbor/Get/release/{Uri.EscapeDataString(r.Id)}.mp4?sig={Api.GetItController.SignRelease(r.Id)}");
+        $"{OwnAddress()}/BoxHarbor/Get/release/{Uri.EscapeDataString(r.Id)}.mp4?sig={Api.GetItController.SignRelease(r.Id)}");
+
+    /// <summary>
+    /// Where Jellyfin's own ffmpeg reaches Jellyfin: plain HTTP on its own port,
+    /// with its base URL, as Jellyfin's settings have them. Not a fixed
+    /// 127.0.0.1:8096, which broke Get it on any other port or base URL.
+    /// </summary>
+    private string OwnAddress()
+    {
+        try
+        {
+            var url = _appHost.GetApiUrlForLocalAccess(null, false);
+            if (!string.IsNullOrEmpty(url))
+            {
+                return url.TrimEnd('/');
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Not listening yet; fall through to Jellyfin's default.
+        }
+
+        return "http://127.0.0.1:8096";
+    }
 
     private static readonly long CardTicks = TimeSpan.FromSeconds(5).Ticks;
 
@@ -184,7 +217,7 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
         DateModified = DateTime.UtcNow,
     };
 
-    private static ChannelItemInfo GetItItem(PanelItem t)
+    private ChannelItemInfo GetItItem(PanelItem t)
     {
         var year = Year(t);
         var query = $"sig={Api.GetItController.Sign(t.TmdbId)}&title={Uri.EscapeDataString(t.Title)}"
@@ -195,7 +228,7 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
             "Get it with BoxHarbor",
             $"Press Play to have BoxHarbor download {t.Title}. It goes on the Auto Pilot list, which grabs the best release at your usual quality, and shows up in your Movies library when it's done.",
             ArtFile("horizon-get.png") ?? t.PosterUrl,
-            $"http://127.0.0.1:8096/BoxHarbor/Get/{t.TmdbId.ToString(CultureInfo.InvariantCulture)}.mp4?{query}");
+            $"{OwnAddress()}/BoxHarbor/Get/{t.TmdbId.ToString(CultureInfo.InvariantCulture)}.mp4?{query}");
     }
 
     /// <summary>
@@ -219,7 +252,7 @@ public sealed class HorizonChannel : IChannel, IHasCacheKey
         item.MediaSources.Add(new MediaSourceInfo
         {
             Id = id,
-            // Jellyfin's own address, inside its container: its ffmpeg fetches it.
+            // Jellyfin's own address (OwnAddress): its ffmpeg fetches it.
             Path = address,
             Protocol = MediaProtocol.Http,
             Container = "mp4",

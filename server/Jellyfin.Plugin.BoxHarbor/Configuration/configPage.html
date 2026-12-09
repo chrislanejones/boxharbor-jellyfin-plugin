@@ -39,8 +39,17 @@
         <div class="content-primary">
             <form id="BoxHarborConfigForm" class="bh">
                 <div class="eyebrow">BoxHarbor for Jellyfin</div>
-                <h2>Panels on the Roku app</h2>
-                <p class="lede">BoxHarbor panels show as rows on the Jellyfin Roku app's home screen. For now that's On the Horizon: the week's trending films and series from TMDb, with the same rules BoxHarbor uses.</p>
+                <h2>On the Horizon in Jellyfin</h2>
+                <p class="lede">The week's trending films and series from TMDb, with the same rules BoxHarbor uses: a channel in every Jellyfin app (My Media), and a home row on the BoxHarbor build of the Roku app.</p>
+
+                <section>
+                    <h3>BoxHarbor</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="BoxHarborUrl">BoxHarbor address</label>
+                        <input id="BoxHarborUrl" name="BoxHarborUrl" type="text" is="emby-input" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:3000" />
+                        <div class="fieldDescription">Where Jellyfin reaches BoxHarbor, as seen from the Jellyfin server. Hidden genres, Get it with BoxHarbor and Choose a release go through it. BoxHarbor only answers apps on its own machine. Leave it empty to use the filters below and switch Get it off.</div>
+                    </div>
+                </section>
 
                 <section>
                     <h3>On the Horizon</h3>
@@ -68,14 +77,20 @@
                         <div class="fieldDescription">Two letters, such as US or GB.</div>
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="RowLength">Titles in the row</label>
+                        <label class="inputLabel inputLabelUnfocused" for="RowLength">Titles in the Roku row</label>
                         <input id="RowLength" name="RowLength" type="number" is="emby-input" min="1" max="120" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ChannelPerKind">Titles in each channel folder</label>
+                        <input id="ChannelPerKind" name="ChannelPerKind" type="number" is="emby-input" min="1" max="120" />
+                        <div class="fieldDescription">The most films in Movies, and the most series in TV Shows.</div>
                     </div>
                 </section>
 
                 <section>
                     <h3>Hidden genres</h3>
                     <p class="fieldDescription">Tap a tag to hide it, again to show it. Overseas tags go by the title's original language. Saved with the button below.</p>
+                    <p class="fieldDescription">While BoxHarbor answers at the address above, its own Hidden genres (Settings → Metadata and filters) are used instead, so the TV hides what the website hides. These apply when it doesn't.</p>
                     <div class="quick">
                         <button type="button" class="chip" id="HideAsian">Hide Asian titles</button>
                         <button type="button" class="chip" id="ShowAll">Show everything</button>
@@ -161,6 +176,8 @@
                     form.querySelector('#HideInTheatres').checked = config.HideInTheatres;
                     form.querySelector('#Region').value = config.Region || 'US';
                     form.querySelector('#RowLength').value = config.RowLength || 40;
+                    form.querySelector('#ChannelPerKind').value = config.ChannelPerKind || 100;
+                    form.querySelector('#BoxHarborUrl').value = config.BoxHarborUrl || '';
                     form.querySelector('#RokuOnly').checked = config.RokuOnly;
                     hidden = (config.HiddenTags || []).slice();
                     drawTags();
@@ -177,6 +194,8 @@
                     config.HideInTheatres = form.querySelector('#HideInTheatres').checked;
                     config.Region = (form.querySelector('#Region').value.trim() || 'US').toUpperCase();
                     config.RowLength = parseInt(form.querySelector('#RowLength').value, 10) || 40;
+                    config.ChannelPerKind = parseInt(form.querySelector('#ChannelPerKind').value, 10) || 100;
+                    config.BoxHarborUrl = form.querySelector('#BoxHarborUrl').value.trim().replace(/\/+$/, '');
                     config.RokuOnly = form.querySelector('#RokuOnly').checked;
                     config.HiddenTags = hidden.slice();
                     ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {

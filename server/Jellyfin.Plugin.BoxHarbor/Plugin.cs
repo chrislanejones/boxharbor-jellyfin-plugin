@@ -10,8 +10,8 @@ using MediaBrowser.Model.Serialization;
 namespace Jellyfin.Plugin.BoxHarbor;
 
 /// <summary>
-/// BoxHarbor for Jellyfin: BoxHarbor's panels, starting with On the Horizon,
-/// served to the Jellyfin Roku app.
+/// BoxHarbor for Jellyfin: On the Horizon as a channel in every Jellyfin app,
+/// and BoxHarbor's panels as home rows on the BoxHarbor build of the Roku app.
 /// </summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
@@ -34,7 +34,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override Guid Id => Guid.Parse("411facd0-54e8-424b-b10b-64cff7d776f7");
 
     /// <inheritdoc />
-    public override string Description => "BoxHarbor panels, starting with On the Horizon, on Jellyfin's Roku app.";
+    public override string Description => "BoxHarbor's On the Horizon in every Jellyfin app, with Get it with BoxHarbor for admins.";
 
     /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()

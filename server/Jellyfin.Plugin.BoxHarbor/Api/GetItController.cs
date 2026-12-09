@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -102,10 +103,8 @@ public class GetItController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var now = DateTimeOffset.UtcNow;
-        if (!Told.TryGetValue(tmdbId, out var at) || now - at > TellOnceFor)
+        if (Remember(Told, tmdbId))
         {
-            Told[tmdbId] = now;
             await TellBoxHarbor(tmdbId, title, year, poster, cancellationToken).ConfigureAwait(false);
         }
 
@@ -128,16 +127,28 @@ public class GetItController : ControllerBase
         }
 
         var url = (Plugin.Instance?.Configuration.BoxHarborUrl ?? string.Empty).Trim().TrimEnd('/');
-        if (url.Length > 0 && Released.TryAdd(releaseId, DateTimeOffset.UtcNow))
+        if (url.Length == 0)
+        {
+            _logger.LogWarning("Choose a release: no BoxHarbor address in the plugin's settings");
+        }
+        else if (Remember(Released, releaseId))
         {
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                var res = await _httpClientFactory.CreateClient()
+                using var res = await _httpClientFactory.CreateClient()
                     .PostAsJsonAsync($"{url}/api/panels/grab", new { id = releaseId }, timeout.Token)
                     .ConfigureAwait(false);
                 _logger.LogInformation("Choose a release: {Id} → HTTP {Status}", releaseId, (int)res.StatusCode);
+
+                // 409 is BoxHarbor's settled "no": already downloading, or the
+                // release has gone stale. Anything else unsuccessful can be tried
+                // again with another press of Play.
+                if (!res.IsSuccessStatusCode && res.StatusCode != System.Net.HttpStatusCode.Conflict)
+                {
+                    Released.TryRemove(releaseId, out _);
+                }
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
@@ -149,8 +160,29 @@ public class GetItController : ControllerBase
         return Card();
     }
 
-    // A release is sent to BoxHarbor once, however many times ffmpeg asks.
+    // A release is sent to BoxHarbor once per ten minutes, however many times
+    // ffmpeg asks (BoxHarbor's ids last two hours).
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Released = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// True the first time a key is seen in ten minutes, and marks it seen.
+    /// Atomic, so ffmpeg's parallel range requests tell BoxHarbor once. Old
+    /// marks are dropped as it goes, so neither list grows for ever.
+    /// </summary>
+    private static bool Remember<TKey>(ConcurrentDictionary<TKey, DateTimeOffset> seen, TKey key)
+        where TKey : notnull
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (k, at) in seen)
+        {
+            if (now - at > TellOnceFor)
+            {
+                seen.TryRemove(new KeyValuePair<TKey, DateTimeOffset>(k, at));
+            }
+        }
+
+        return seen.TryAdd(key, now);
+    }
 
     private static bool Valid(string? sig, string expected)
         => expected.Length > 0 && sig is not null && sig.Length == expected.Length
@@ -167,6 +199,7 @@ public class GetItController : ControllerBase
         var url = (Plugin.Instance?.Configuration.BoxHarborUrl ?? string.Empty).Trim().TrimEnd('/');
         if (url.Length == 0)
         {
+            Told.TryRemove(tmdbId, out _);
             _logger.LogWarning("Get it with BoxHarbor: no BoxHarbor address in the plugin's settings");
             return;
         }
@@ -175,10 +208,16 @@ public class GetItController : ControllerBase
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            var res = await _httpClientFactory.CreateClient()
+            using var res = await _httpClientFactory.CreateClient()
                 .PostAsJsonAsync($"{url}/api/panels/get", new { tmdbId, title, year, posterUrl = poster }, timeout.Token)
                 .ConfigureAwait(false);
             _logger.LogInformation("Get it with BoxHarbor: {Title} ({TmdbId}) → HTTP {Status}", title, tmdbId, (int)res.StatusCode);
+
+            // Not added (BoxHarbor refused or failed): let the next Play try again.
+            if (!res.IsSuccessStatusCode)
+            {
+                Told.TryRemove(tmdbId, out _);
+            }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
