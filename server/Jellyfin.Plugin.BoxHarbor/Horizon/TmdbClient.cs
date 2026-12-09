@@ -57,12 +57,13 @@ public sealed class TmdbClient
             // TMDb re-ranks between requests, so a title can land on two pages
             // fetched together. The first sighting holds the better rank.
             var seen = new HashSet<int>();
-            return (IReadOnlyList<TmdbTitle>)pages
-                .SelectMany(p => p)
+            var titles = (IReadOnlyList<TmdbTitle>)pages
+                .SelectMany(p => p ?? Array.Empty<TmdbResult>())
                 .Where(r => seen.Add(r.Id))
                 .Take(MaxItems)
                 .Select(r => r.ToTitle(kind))
                 .ToList();
+            return (titles, pages.All(p => p is not null));
         });
 
     /// <summary>TMDb ids of the films in cinemas in a region.</summary>
@@ -83,10 +84,12 @@ public sealed class TmdbClient
                         ["region"] = region,
                     },
                     cancellationToken))).ConfigureAwait(false);
-            return (IReadOnlySet<int>)pages.SelectMany(p => p).Select(r => r.Id).ToHashSet();
+            var ids = (IReadOnlySet<int>)pages.SelectMany(p => p ?? Array.Empty<TmdbResult>()).Select(r => r.Id).ToHashSet();
+            return (ids, pages.All(p => p is not null));
         });
 
-    private async Task<T> CachedAsync<T>(string key, Func<Task<T>> load)
+    private async Task<T> CachedAsync<T>(string key, Func<Task<(T Value, bool Complete)>> load)
+        where T : class
     {
         await _lock.WaitAsync().ConfigureAwait(false);
         try
@@ -101,16 +104,17 @@ public sealed class TmdbClient
             _lock.Release();
         }
 
-        var value = await load().ConfigureAwait(false);
+        var (value, complete) = await load().ConfigureAwait(false);
 
-        // An empty answer is usually TMDb being down or a bad key: don't keep
-        // it for an hour.
-        if (value is System.Collections.ICollection { Count: > 0 })
+        // Kept for an hour only when every page came back: a failed page
+        // (TMDb down, a bad key, a timeout) would otherwise leave the list
+        // short, or the cinema slate empty, until the hour is up.
+        if (complete && value is System.Collections.ICollection { Count: > 0 })
         {
             await _lock.WaitAsync().ConfigureAwait(false);
             try
             {
-                _cache[key] = (DateTimeOffset.UtcNow, value!);
+                _cache[key] = (DateTimeOffset.UtcNow, value);
             }
             finally
             {
@@ -121,7 +125,8 @@ public sealed class TmdbClient
         return value;
     }
 
-    private async Task<IReadOnlyList<TmdbResult>> PageAsync(
+    /// <summary>One page of results, or null when TMDb didn't answer it.</summary>
+    private async Task<IReadOnlyList<TmdbResult>?> PageAsync(
         string token,
         string path,
         Dictionary<string, string> query,
@@ -150,7 +155,7 @@ public sealed class TmdbClient
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("TMDb {Path} answered {Status}", path, (int)response.StatusCode);
-                return Array.Empty<TmdbResult>();
+                return null;
             }
 
             var page = await response.Content.ReadFromJsonAsync<TmdbPage>(cancellationToken).ConfigureAwait(false);
@@ -159,7 +164,7 @@ public sealed class TmdbClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(ex, "TMDb {Path} failed", path);
-            return Array.Empty<TmdbResult>();
+            return null;
         }
     }
 

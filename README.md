@@ -48,7 +48,9 @@ BoxHarbor install on the Dell, with Asian titles switched off:
 | Films still in cinemas (CAM copies only) | Hidden, US cinemas |
 | Anime | Hidden (BoxHarbor's default) |
 | Korean, Japanese, Chinese, Indian, Thai | Hidden ("Hide Asian titles") |
-| Titles in the row | 40 |
+| Titles in the Roku row | 40 |
+| Titles in each channel folder | 100 films, 100 series |
+| BoxHarbor address | `http://127.0.0.1:3000` |
 
 You can change all of these in **Dashboard → Plugins → BoxHarbor**. The tags
 are BoxHarbor's own: a Japanese animated title counts as Anime, not Japanese,
@@ -58,9 +60,19 @@ If a title is already in one of your libraries, selecting it opens Jellyfin's
 normal details screen. Otherwise you get a short summary that says to get it
 from BoxHarbor.
 
-The plugin talks to TMDb directly with your TMDb key, the same key BoxHarbor
-uses. It doesn't need to reach the BoxHarbor server, because BoxHarbor has no
-API key for other apps yet.
+The plugin gets the trending list from TMDb itself, with your TMDb key (the
+same key BoxHarbor uses). It also talks to BoxHarbor at the **BoxHarbor
+address**:
+
+- **Hidden genres** come from BoxHarbor while it answers, so the TV hides what
+  the website hides. The dashboard's own list is used when it doesn't.
+- **Get it with BoxHarbor** and **Choose a release** (admins, films not in a
+  library yet) send the film or release to BoxHarbor when you press Play. If
+  BoxHarbor refuses or can't be reached, pressing Play again tries again.
+
+BoxHarbor only answers apps on its own machine, so the address is as seen from
+the Jellyfin server. On the Dell that's `http://127.0.0.1:3000`. Leave it empty
+to use only the dashboard's filters; Get it then does nothing.
 
 ## Adding the next panel
 

@@ -10,11 +10,11 @@ namespace Jellyfin.Plugin.BoxHarbor.Configuration;
 /// </summary>
 public class PluginConfiguration : BasePluginConfiguration
 {
-    /// <summary>Gets or sets the TMDb key: a v4 read token (starts "eyJ") or a v3 API key.</summary>
     /// <summary>
-    /// Where BoxHarbor answers, for its On the Horizon filters (Hidden genres).
-    /// On the Dell Jellyfin shares BoxHarbor's network, hence 127.0.0.1.
-    /// Empty uses only the filters below.
+    /// Gets or sets where BoxHarbor answers: its On the Horizon filters (Hidden
+    /// genres), Get it with BoxHarbor and Choose a release all go there. On the
+    /// Dell Jellyfin shares BoxHarbor's network, hence 127.0.0.1. Empty uses
+    /// only the filters below, and Get it does nothing.
     /// </summary>
     public string BoxHarborUrl { get; set; } = "http://127.0.0.1:3000";
 
@@ -24,6 +24,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public string GetItSecret { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the TMDb key: a v4 read token (starts "eyJ") or a v3 API key.</summary>
     public string TmdbToken { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the region whose cinema slate counts as "in theatres".</summary>
@@ -48,7 +49,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets how many titles the row shows.</summary>
     public int RowLength { get; set; } = 40;
 
-    /// <summary>Most films, and most series, in the On the Horizon channel's folders.</summary>
+    /// <summary>Gets or sets the most films, and most series, in the On the Horizon channel's folders.</summary>
     public int ChannelPerKind { get; set; } = 100;
 
     /// <summary>
